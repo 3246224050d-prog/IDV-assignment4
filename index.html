@@ -1,0 +1,309 @@
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Model Performance Chart</title>
+  <script src="https://d3js.org/d3.v7.min.js"></script>
+  <style>
+    body {
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      margin: 20px;
+      background: #deebe3;
+    }
+    h2 {
+      margin: 0 0 6px;
+      color: #262d29;
+}
+    }
+    #controls {
+      margin-bottom: 10px;
+    }
+    #chart {
+      padding-right: 20px;
+      display: inline-block;
+    }
+    #dataset-select {
+      background-color: #b9d5c5;
+      color: #000000; 
+      border: 1px solid #C9C6C0;
+      border-radius: 1px;
+    }
+    #chart {
+      padding-top: 10px;
+    }
+    svg {
+      background: #ffffff;
+      border: 4px solid #adc0b5;
+      box-shadow: 0px 4px 4px rgba(0,0,0,0.15);
+    }
+    .axis path,
+    .axis line {
+      stroke: #888;
+      shape-rendering: crispEdges;
+    }
+    .axis text {
+      font-size: 12px;
+    }
+    .legend {
+      font-size: 12px;
+    }
+    .bar-group rect {
+      cursor: pointer;
+    }
+    .tooltip {
+      position: absolute;
+      pointer-events: none;
+      padding: 4px 8px;
+      background: rgba(0,0,0,0.75);
+      color: #fff;
+      font-size: 11px;
+      border-radius: 4px;
+      opacity: 0;
+      transition: opacity 0.15s;
+    }
+    #subtitle {
+      font-size: 13px;
+      color: #555;
+      margin-bottom: 10px;
+    }
+  </style>
+</head>
+<body>
+  <h2>Assignment4</h2>
+  <div id="subtitle">Dataset: <span id="current-dataset">CIFAR10</span></div>
+  <div id="controls">
+    <label for="dataset-select">Choose dataset: </label>
+    <select id="dataset-select">
+      <option value="CIFAR100">CIFAR100</option>
+      <option value="CIFAR10" selected>CIFAR10</option>
+      <option value="SVHN">SVHN</option>
+      <option value="MNIST">MNIST</option>
+    </select>
+  </div>
+
+  <div id="chart"></div>
+  <div class="tooltip" id="tooltip"></div>
+
+  <script>
+    // 完整原始数据：没有创造、删除或修改任何数值
+    const rawData = {
+      "ERM": {
+        "Std Acc": { "CIFAR100": 81.03, "CIFAR10": 94.85, "SVHN": 94.44, "MNIST": 99.37 },
+        "CRR":     { "CIFAR100": 9.28,  "CIFAR10": 1.25,  "SVHN": 52.72, "MNIST": 26.01 },
+        "CRA":     { "CIFAR100": 4.52,  "CIFAR10": 1.25,  "SVHN": 51.04, "MNIST": 24.96 }
+      },
+      "DA": {
+        "Std Acc": { "CIFAR100": 78.27, "CIFAR10": 94.21, "SVHN": 94.69, "MNIST": 99.42 },
+        "CRR":     { "CIFAR100": 15.04, "CIFAR10": 81.08, "SVHN": 82.08, "MNIST": 85.23 },
+        "CRA":     { "CIFAR100": 6.15,  "CIFAR10": 76.07, "SVHN": 82.01, "MNIST": 84.12 }
+      },
+      "PGDT": {
+        "Std Acc": { "CIFAR100": 64.35, "CIFAR10": 84.38, "SVHN": 91.19, "MNIST": 99.16 },
+        "CRR":     { "CIFAR100": 57.07, "CIFAR10": 87.07, "SVHN": 87.89, "MNIST": 94.65 },
+        "CRA":     { "CIFAR100": 32.93, "CIFAR10": 82.9,  "SVHN": 86.68, "MNIST": 94.63 }
+      },
+      "TRADES": {
+        "Std Acc": { "CIFAR100": 62.55, "CIFAR10": 80.42, "SVHN": 86.16, "MNIST": 99.1 },
+        "CRR":     { "CIFAR100": 59.27, "CIFAR10": 88.54, "SVHN": 87.89, "MNIST": 94.76 },
+        "CRA":     { "CIFAR100": 38.85, "CIFAR10": 78.8,  "SVHN": 84.76, "MNIST": 94.61 }
+      },
+      "MART": {
+        "Std Acc": { "CIFAR100": 63.68, "CIFAR10": 81.54, "SVHN": 90.2,  "MNIST": 98.94 },
+        "CRR":     { "CIFAR100": 58.79, "CIFAR10": 78.9,  "SVHN": 85.23, "MNIST": 94.13 },
+        "CRA":     { "CIFAR100": 49.37, "CIFAR10": 72.21, "SVHN": 78.82, "MNIST": 94.09 }
+      },
+      "RS": {
+        "Std Acc": { "CIFAR100": 56.87, "CIFAR10": 89.45, "SVHN": 88.35, "MNIST": 97.16 },
+        "CRR":     { "CIFAR100": 60.38, "CIFAR10": 90.0,  "SVHN": 76.29, "MNIST": 87.15 },
+        "CRA":     { "CIFAR100": 47.5,  "CIFAR10": 87.98, "SVHN": 70.64, "MNIST": 86.29 }
+      },
+      "IBP": {
+        "Std Acc": { "CIFAR100": 39.45, "CIFAR10": 48.4,  "SVHN": 73.09, "MNIST": 97.78 },
+        "CRR":     { "CIFAR100": 49.34, "CIFAR10": 54.7,  "SVHN": 61.94, "MNIST": 89.18 },
+        "CRA":     { "CIFAR100": 29.2,  "CIFAR10": 40.0,  "SVHN": 57.26, "MNIST": 88.51 }
+      },
+      "PRL": {
+        "Std Acc": { "CIFAR100": 64.89, "CIFAR10": 93.82, "SVHN": 92.0,  "MNIST": 99.32 },
+        "CRR":     { "CIFAR100": 56.71, "CIFAR10": 90.71, "SVHN": 93.11, "MNIST": 96.03 },
+        "CRA":     { "CIFAR100": 50.77, "CIFAR10": 90.63, "SVHN": 91.07, "MNIST": 95.01 }
+      },
+      "TandT": {
+        "Std Acc": { "CIFAR100": 65.56, "CIFAR10": 94.23, "SVHN": 94.79, "MNIST": 99.32 },
+        "CRR":     { "CIFAR100": 62.05, "CIFAR10": 95.08, "SVHN": 93.15, "MNIST": 97.8 },
+        "CRA":     { "CIFAR100": 52.07, "CIFAR10": 91.75, "SVHN": 92.81, "MNIST": 96.8 }
+      }
+    };
+
+    const methods = Object.keys(rawData);
+    const metrics = ["Std Acc", "CRR", "CRA"];
+    const datasets = ["CIFAR100", "CIFAR10", "SVHN", "MNIST"];
+
+    const margin = { top: 40, right: 20, bottom: 70, left: 60 };
+    const width = 900 - margin.left - margin.right;
+    const height = 480 - margin.top - margin.bottom;
+
+    const svg = d3.select("#chart")
+      .append("svg")
+      .attr("width", width + margin.left + margin.right)
+      .attr("height", height + margin.top + margin.bottom);
+
+    const g = svg.append("g")
+      .attr("transform", `translate(${margin.left},${margin.top})`);
+
+    const x0 = d3.scaleBand()
+      .domain(methods)
+      .range([0, width])
+      .paddingInner(0.15);
+
+    const x1 = d3.scaleBand()
+      .domain(metrics)
+      .range([0, x0.bandwidth()])
+      .padding(0.1);
+
+    const y = d3.scaleLinear()
+      .domain([0, 100])  // 所有数值都在 0-100 之间
+      .range([height, 0]);
+
+    const color = d3.scaleOrdinal()
+      .domain(metrics)
+      .range(["#abd6df", "#cfe2d7", "#efe59a"]);
+
+    const xAxis = d3.axisBottom(x0);
+    const yAxis = d3.axisLeft(y).ticks(10);
+
+    g.append("g")
+      .attr("class", "axis x-axis")
+      .attr("transform", `translate(0,${height})`)
+      .call(xAxis);
+
+    g.append("g")
+      .attr("class", "axis y-axis")
+      .call(yAxis);
+
+    // 轴标签
+    g.append("text")
+      .attr("x", width / 2)
+      .attr("y", height + 45)
+      .attr("text-anchor", "middle")
+      .attr("font-size", 13)
+      .text("Training Method");
+
+    g.append("text")
+      .attr("transform", "rotate(-90)")
+      .attr("x", -height / 2)
+      .attr("y", -45)
+      .attr("text-anchor", "middle")
+      .attr("font-size", 13)
+      .text("Accuracy / Rate (%)");
+
+    // 图例
+    const legend = g.append("g")
+      .attr("class", "legend")
+      .attr("transform", `translate(${width - 240}, -25)`); 
+
+    metrics.forEach((m, i) => {
+      const lg = legend.append("g")
+      .attr("transform", `translate(${i * 70}, 0)`); 
+
+      lg.append("rect")
+        .attr("width", 12)
+        .attr("height", 12)
+        .attr("fill", color(m));
+
+      lg.append("text")
+        .attr("x", 18)
+        .attr("y", 10)
+        .text(m);
+    });
+
+    const tooltip = d3.select("#tooltip");
+
+    // 根据选择的数据集构造数据数组
+    function getDataForDataset(dataset) {
+      return methods.map(method => {
+        return {
+          method,
+          values: metrics.map(metric => ({
+            metric,
+            value: rawData[method][metric][dataset]
+          }))
+        };
+      });
+    }
+
+    // 更新图表（含动画）
+    function updateChart(dataset) {
+      d3.select("#current-dataset").text(dataset);
+
+      const data = getDataForDataset(dataset);
+
+      const groups = g.selectAll(".bar-group")
+        .data(data, d => d.method);
+
+      const groupsEnter = groups.enter()
+        .append("g")
+        .attr("class", "bar-group")
+        .attr("transform", d => `translate(${x0(d.method)},0)`);
+
+      // 对于每个 group 的柱子
+      groupsEnter.selectAll("rect")
+        .data(d => d.values)
+        .enter()
+        .append("rect")
+        .attr("x", d => x1(d.metric))
+        .attr("width", x1.bandwidth())
+        .attr("y", height)
+        .attr("height", 0)
+        .attr("fill", d => color(d.metric))
+        .on("mousemove", function(event, d) {
+          const [x, yPos] = d3.pointer(event);
+          tooltip
+            .style("left", (event.pageX + 12) + "px")
+            .style("top", (event.pageY - 20) + "px")
+            .style("opacity", 1)
+            .html(
+              `Metric: <b>${d.metric}</b><br/>` +
+              `Value: <b>${d.value.toFixed(2)}%</b>`
+            );
+        })
+        .on("mouseout", function() {
+          tooltip.style("opacity", 0);
+        });
+
+      // merge 更新 + 动画
+      const allGroups = groupsEnter.merge(groups);
+
+      allGroups.transition()
+        .duration(600)
+        .attr("transform", d => `translate(${x0(d.method)},0)`);
+
+      allGroups.selectAll("rect")
+        .data(d => d.values)
+        .join(
+          enter => enter, // 已在 groupsEnter 中处理
+          update => update,
+          exit => exit.transition().duration(400)
+                      .attr("y", height)
+                      .attr("height", 0)
+                      .remove()
+        )
+        .transition()
+        .duration(800)
+        .attr("x", d => x1(d.metric))
+        .attr("width", x1.bandwidth())
+        .attr("y", d => y(d.value))
+        .attr("height", d => height - y(d.value))
+        .attr("fill", d => color(d.metric));
+    }
+
+    // 初始绘制（带非交互动画）
+    const initialDataset = "CIFAR10";
+    updateChart(initialDataset);
+
+    // 用户交互：切换数据集
+    d3.select("#dataset-select").on("change", function() {
+      const selected = this.value;
+      updateChart(selected);
+    });
+  </script>
+</body>
+</html>
